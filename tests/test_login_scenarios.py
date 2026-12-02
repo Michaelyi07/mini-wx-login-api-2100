@@ -51,3 +51,12 @@ def test_wechat_5xx_returns_502_no_retry(client, wechat_mock):
     resp = client.post("/api/mini/auth/login", json={"code": "any-code"})
     assert resp.status_code == 502
     assert wechat_mock.call_count == 1
+
+
+def test_wechat_http_400_with_errcode_40029_still_maps_to_400(client, wechat_mock):
+    """errcode mapping does not depend on the upstream HTTP status: a proxy
+    surfacing errcode 40029 with HTTP 400 must still yield 400 WX_CODE_INVALID."""
+    wechat_mock.respond(status_code=400, json={"errcode": 40029, "errmsg": "invalid code"})
+    resp = client.post("/api/mini/auth/login", json={"code": "bad-code"})
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "WX_CODE_INVALID"

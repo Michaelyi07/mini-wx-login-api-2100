@@ -3,94 +3,73 @@ Public repository, anonymously retrievable: https://github.com/Michaelyi07/mini-
 WHAT IS DELIVERED (each file below is in the repository, verified by anonymous clone):
 
 - src/app/api/mini_auth.py — POST /api/mini/auth/login route (request body {code}, error responses)
-- src/app/wechat.py — WechatClient: single-shot jscode2session GET with MINI_APPID / MINI_APP_SECRET from environment variables, ticket error mapping
-- src/app/service.py — limiter → exchange → atomic upsert of mini_users by (org_id, openid) with ON CONFLICT DO UPDATE → AES-256-GCM session_key into Redis at mini:sk:{mini_user_id} (TTL 3 days) → mini_login_events audit row → JWT
-- src/app/crypto.py — AES-256-GCM encrypt/decrypt for session keys (12-byte random nonce per write)
-- src/app/limiter.py — Redis fixed-window per-IP limiter (30 requests / 60 seconds), INCR + EXPIRE executed as one Lua script so the window key can never lose its TTL
-- src/app/jwt_utils.py — HS256 token, 2h expiry, claims sub=mini_user_id, org_id, site_id, auth_status, typ=mini, key from MINI_JWT_SECRET
-- src/app/models.py, alembic/versions/0001_init_mini_tables.py — both tables carry id (UUID), org_id, site_id, created_at, created_by, updated_at, deleted_at; Alembic migration, no create_all
-- tests/ — 18 pytest tests; WeChat mocked with respx in every test; PostgreSQL 16 and Redis are real services
-- README.md — run and test instructions, environment variable table, IAM integration point
-- VERIFICATION.md — full verification record (reproduced below)
-- docs/openapi_snippet.json — OpenAPI snippet exported by scripts/export_openapi.py from app.openapi()
-- verify_gates.py — one subprocess pytest run per criterion, exit 0 = all pass
-- requirements.txt — pinned dependency versions
+- src/app/wechat.py — WechatClient: single-shot jscode2session GET, MINI_APPID / MINI_APP_SECRET from env, ticket error mapping
+- src/app/service.py — limiter → exchange → atomic upsert of mini_users by (org_id, openid) → AES-256-GCM session_key to Redis mini:sk:{mini_user_id} (TTL 3 days) → mini_login_events audit → JWT
+- src/app/crypto.py — AES-256-GCM session-key encrypt/decrypt
+- src/app/limiter.py — Redis fixed-window per-IP limiter (30 req / 60 s), INCR + EXPIRE atomic via Lua
+- src/app/jwt_utils.py — HS256 token, 2h expiry, claims sub/org_id/site_id/auth_status/typ=mini, key from MINI_JWT_SECRET
+- src/app/models.py, alembic/versions/0001_init_mini_tables.py — both tables carry id (UUID), org_id, site_id, created_at, created_by, updated_at, deleted_at; Alembic, no create_all
+- tests/ — 20 pytest tests; WeChat mocked with respx; PostgreSQL 16 and Redis are real services
+- README.md (run/test instructions, environment variable table, IAM integration point), VERIFICATION.md (verification record, reproduced below), docs/openapi_snippet.json (exported from app.openapi()), verify_gates.py (one subprocess pytest run per criterion, exit 0 = all pass), requirements.txt (pinned dependency versions)
 
-HOW EACH ACCEPTANCE CRITERION IS MET (criterion quoted → implementation, test ids, real captured output):
+HOW EACH ACCEPTANCE CRITERION IS MET (criterion → implementation, test ids, real output):
 
 1. "pytest covers four scenarios: successful login, invalid code 400, WeChat rate limit 429, and WeChat timeout 502 — all passed"
-   tests/test_login_scenarios.py — test_login_success_returns_token_and_claims (200, response exactly {token, expires_in, auth_status, enterprise_role}, JWT claims decoded and checked), test_invalid_code_returns_400_wx_code_invalid (errcode 40029 → 400 WX_CODE_INVALID), test_wechat_rate_limit_returns_429 (errcode 45011 → 429 WX_RATE_LIMITED), test_wechat_timeout_returns_502_no_retry (upstream timeout → 502 WX_UPSTREAM_ERROR, respx call count asserted == 1: single-shot, no retry), test_wechat_5xx_returns_502_no_retry (upstream HTTP 500 → 502, call count 1). Result line: "5 passed".
+   tests/test_login_scenarios.py — test_login_success_returns_token_and_claims (200, response exactly {token, expires_in, auth_status, enterprise_role}, JWT claims decoded), test_invalid_code_returns_400_wx_code_invalid (errcode 40029 → 400 WX_CODE_INVALID), test_wechat_rate_limit_returns_429 (errcode 45011 → 429 WX_RATE_LIMITED), test_wechat_timeout_returns_502_no_retry (upstream timeout → 502 WX_UPSTREAM_ERROR, respx call count asserted == 1: single-shot, no retry), test_wechat_5xx_returns_502_no_retry (upstream 500 → 502, call count 1), test_wechat_http_400_with_errcode_40029_still_maps_to_400 (errcode mapped by body, independent of upstream HTTP status). Result line: "6 passed".
 
 2. "Test assertions verify that neither session_key nor openid appears in the response body or in the logs"
    tests/test_secret_leakage.py — test_no_secret_in_response_body_or_logs recursively scans the parsed response JSON (keys + values), the decoded JWT claims, and the captured stdout log stream; response model is Pydantic extra="forbid" limited to {token, expires_in, auth_status, enterprise_role}; a structlog processor rewrites log keys session_key/openid/unionid to [REDACTED] as defense in depth (unit-tested in test_redaction_processor_rewrites_even_if_logged). Result line: "2 passed".
 
 3. "The 31st login request from the same IP returns 429 (pytest test case)"
-   tests/test_rate_limit.py — test_31st_request_from_same_ip_returns_429 drives 31 real HTTP requests against a real Redis: 1-30 return 200, request 31 returns 429 RATE_LIMITED; respx call count asserted == 30 (limiter rejects before any upstream call). test_window_resets_after_ttl: real 1-second window, request admitted again after TTL elapses. test_limiter_key_and_ttl_shape: raw counter key mini:login:{ip} and TTL asserted. Result line: "3 passed".
+   tests/test_rate_limit.py — test_31st_request_from_same_ip_returns_429 drives 31 real HTTP requests against a real Redis: 1-30 return 200, request 31 returns 429 RATE_LIMITED; respx call count asserted == 30 (limiter rejects before any upstream call). test_window_resets_after_ttl: real 1-second window, admitted again after TTL elapses. test_limiter_key_and_ttl_shape: raw counter key mini:login:{ip} and TTL asserted. test_client_supplied_forwarded_headers_do_not_rotate_the_bucket: rotating client-supplied X-Forwarded-For headers cannot mint new buckets — the limiter keys on the socket peer address (request.client.host), never on client-supplied headers, so no trust-configuration bypass exists. Result line: "4 passed".
 
 4. "Test assertions verify that the session_key stored in Redis is ciphertext and has a TTL of 3 days"
    tests/test_session_key_security.py — test_session_key_is_ciphertext_with_3day_ttl reads the raw Redis value at mini:sk:{mini_user_id}, asserts it differs from the plaintext session_key (AES-256-GCM, random 12-byte nonce), decrypts it back with the application key (round-trip), asserts TTL in [259190, 259200] (3 days = 259200 s). test_ciphertext_differs_on_every_write: two writes of the same plaintext produce different ciphertext blobs. Result line: "2 passed".
 
 CORE CODE EXCERPT (full files in the repository):
 
-src/app/wechat.py — error mapping, single-shot:
-    try:
-        resp = httpx.get(WX_JSCODE2SESSION_URL, params=params, timeout=self._timeout_seconds)
-    except httpx.TimeoutException:
-        raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream timeout")
-    except httpx.HTTPError:
-        raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream unreachable")
-    if resp.status_code >= 500:
-        raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream 5xx")
-    try:
-        payload = resp.json()
-    except ValueError:
-        raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream returned a non-JSON response")
+src/app/wechat.py — single-shot; errcode in the body is mapped first regardless of the upstream HTTP status:
+    resp = httpx.get(WX_JSCODE2SESSION_URL, params=params, timeout=self._timeout_seconds)  # TimeoutException/HTTPError -> WechatError(502, ...)
+    payload = resp.json()  # ValueError -> WechatError(502, ...) (non-JSON gateway page)
     errcode = payload.get("errcode", 0)
-    if errcode == WX_ERR_INVALID_CODE:      # 40029
+    if errcode == WX_ERR_INVALID_CODE:    # 40029
         raise WechatError(400, "WX_CODE_INVALID", "invalid js_code")
-    if errcode == WX_ERR_FREQUENCY:         # 45011
+    if errcode == WX_ERR_FREQUENCY:       # 45011
         raise WechatError(429, "WX_RATE_LIMITED", "WeChat frequency limit")
+    if resp.status_code >= 500 or errcode != 0 or "openid" not in payload:
+        raise WechatError(502, "WX_UPSTREAM_ERROR", f"unexpected WeChat response errcode={errcode}")
 
 src/app/service.py — atomic upsert (also revives a soft-deleted row instead of raising a unique-index error):
     stmt = (
         pg_insert(MiniUser)
-        .values(org_id=org_id, site_id=site_id, openid=result.openid,
-                unionid=result.unionid, created_by="mini-login",
-                last_login_at=now, updated_at=now)
+        .values(org_id=org_id, site_id=site_id, openid=result.openid, unionid=result.unionid,
+                created_by="mini-login", last_login_at=now, updated_at=now)
         .on_conflict_do_update(
             index_elements=["org_id", "openid"],
             set_={"unionid": func.coalesce(pg_insert(MiniUser).excluded.unionid, MiniUser.unionid),
-                  "last_login_at": now, "updated_at": now, "deleted_at": None},
-        )
+                  "last_login_at": now, "updated_at": now, "deleted_at": None})
         .returning(MiniUser.id, MiniUser.org_id, MiniUser.site_id,
-                   MiniUser.auth_status, MiniUser.enterprise_role)
-    )
+                   MiniUser.auth_status, MiniUser.enterprise_role))
     row = self.db.execute(stmt).one()
 
-src/app/limiter.py — atomic fixed window:
-    _ATOMIC_WINDOW = """
+src/app/limiter.py — atomic fixed window (INCR + EXPIRE in one Lua script, so the window key never loses its TTL):
     local count = redis.call('INCR', KEYS[1])
-    if count == 1 then
-        redis.call('EXPIRE', KEYS[1], ARGV[1])
-    end
+    if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
     return count
-    """
 
-VERIFICATION RECORD (real commands + raw captured output; full listing in VERIFICATION.md and evidence/ in the repository):
+VERIFICATION RECORD (real commands + raw output; full listing in VERIFICATION.md and evidence/ in the repository):
 
-Environment: Windows (bash shell); Python 3.13.14 (dedicated venv); PostgreSQL 16.9 (Visual C++ build 1943, 64-bit) local service on port 5433, database mini2100; Redis 5.0.14.1 (standalone) local service on port 6390; pinned dependencies in requirements.txt: fastapi 0.165.0, SQLAlchemy 2.1.9, alembic 1.20.1, psycopg 3.3.9, redis-py 8.2.0, PyJWT 2.15.1, cryptography 51.0.0, structlog 26.1.0, httpx 0.29.0, respx 0.23.1, pytest 9.2.0. Infrastructure endpoints come from DATABASE_URL / REDIS_URL environment variables; no endpoint or secret is baked into the code.
+Environment: Windows (bash shell); Python 3.13.14 (dedicated venv); PostgreSQL 16.9 (Visual C++ build 1943, 64-bit) local service on port 5433, database mini2100; Redis 5.0.14.1 (standalone) local service on port 6390; pinned dependencies in requirements.txt (fastapi 0.165.0, SQLAlchemy 2.1.9, alembic 1.20.1, psycopg 3.3.9, redis-py 8.2.0, PyJWT 2.15.1, cryptography 51.0.0, structlog 26.1.0, httpx 0.29.0, respx 0.23.1, pytest 9.2.0). Infrastructure endpoints come from DATABASE_URL / REDIS_URL; no endpoint or secret is baked into the code.
 
-Fresh-database reproducibility — both tables and the alembic bookkeeping table were dropped and the full suite was run immediately; the test session applies alembic upgrade head automatically (session-scoped fixture):
+Fresh-database reproducibility — both tables and the alembic bookkeeping table were dropped, then the full suite ran immediately; the session fixture applies alembic upgrade head automatically:
 
-    $ psql -h "$PGHOST" -p 5433 -U postgres -d mini2100 -c "DROP TABLE IF EXISTS mini_login_events; DROP TABLE IF EXISTS mini_users; DROP TABLE IF EXISTS alembic_version;"
-    DROP TABLE
-    DROP TABLE
+    $ psql -h "$PGHOST" -p 5433 -U postgres -d mini2100 -c "DROP TABLE IF EXISTS mini_login_events, mini_users, alembic_version;"
     DROP TABLE
 
     $ DATABASE_URL=... REDIS_URL=... python -m pytest tests/ -v
     ...
     tests/test_upsert_and_events.py::test_soft_deleted_user_is_revived_not_500 PASSED [100%]
-    ============================= 18 passed in 17.03s =============================
+    ============================= 20 passed in 14.42s =============================
 
 Per-criterion gates (each gate is a real subprocess pytest run; script verify_gates.py):
 
@@ -112,8 +91,16 @@ Per-criterion gates (each gate is a real subprocess pytest run; script verify_ga
     $ echo $?
     0
 
-Additional mechanism evidence: test_unified_audit_columns_exist queries information_schema and asserts every unified audit column on both mini_users and mini_login_events.
+Test-harness reproducibility (tests/conftest.py): fabricated credentials live in the fixture file (MINI_APPID, MINI_APP_SECRET, MINI_JWT_SECRET, MINI_SESSION_KEY_256 — fictional); DATABASE_URL / REDIS_URL point at the real local services; a session-scoped autouse fixture applies alembic upgrade head once per run, so an empty database yields a green suite; test_unified_audit_columns_exist asserts every unified audit column on both business tables.
 
-IAM INTEGRATION POINT (per ticket: reuse the IAM token utility when it exists): issuance is isolated in one function, src/app/jwt_utils.py issue_access_token; replacing it with the IAM utility while keeping the claim set is the whole integration. auth_status / enterprise_role are read from mini_users, where IAM roles land at integration time. Token verification on protected endpoints belongs to the IAM ticket; the claim contract above is the integration contract. Org/site binding for fresh upserts comes from MINI_DEFAULT_ORG_ID / MINI_DEFAULT_SITE_ID environment variables (README.md).
+    @pytest.fixture(scope="session", autouse=True)
+    def _migrated_database(settings):
+        command.upgrade(cfg, "head")   # cfg = alembic.ini + sqlalchemy.url=DATABASE_URL
+        yield
 
-All test data is fictional; no real personal or enterprise information and no client name appears in the deliverable.
+The client fixture builds the app via the real app factory and flushes Redis before each test; the db_session fixture wipes both business tables between tests (no shared mutable state).
+
+
+IAM INTEGRATION POINT (per ticket: reuse the IAM token utility when it exists): issuance is isolated in one function, src/app/jwt_utils.py issue_access_token; replacing it with the IAM utility while keeping the claim set is the whole integration. auth_status / enterprise_role come from mini_users (IAM roles land there at integration). Token verification on protected endpoints belongs to the IAM ticket; the claim contract above is the integration contract. Org/site binding for fresh upserts comes from MINI_DEFAULT_ORG_ID / MINI_DEFAULT_SITE_ID (README.md).
+
+All test data is fictional; no real personal or enterprise information and no client name appears in the deliverable. All secrets and infrastructure endpoints are read from environment variables (per the unified technical conventions).

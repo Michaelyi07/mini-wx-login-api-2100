@@ -4,25 +4,27 @@ cachedir: .pytest_cache
 rootdir: <repo-root>
 configfile: pytest.ini
 plugins: anyio-4.16.0, respx-0.23.1
-collecting ... collected 18 items
+collecting ... collected 20 items
 
 tests/test_jwt_claims.py::test_claims_and_ttl PASSED                     [  5%]
-tests/test_jwt_claims.py::test_expired_token_rejected PASSED             [ 11%]
-tests/test_login_scenarios.py::test_login_success_returns_token_and_claims PASSED [ 16%]
-tests/test_login_scenarios.py::test_invalid_code_returns_400_wx_code_invalid PASSED [ 22%]
-tests/test_login_scenarios.py::test_wechat_rate_limit_returns_429 PASSED [ 27%]
-tests/test_login_scenarios.py::test_wechat_timeout_returns_502_no_retry PASSED [ 33%]
-tests/test_login_scenarios.py::test_wechat_5xx_returns_502_no_retry PASSED [ 38%]
-tests/test_rate_limit.py::test_31st_request_from_same_ip_returns_429 PASSED [ 44%]
+tests/test_jwt_claims.py::test_expired_token_rejected PASSED             [ 10%]
+tests/test_login_scenarios.py::test_login_success_returns_token_and_claims PASSED [ 15%]
+tests/test_login_scenarios.py::test_invalid_code_returns_400_wx_code_invalid PASSED [ 20%]
+tests/test_login_scenarios.py::test_wechat_rate_limit_returns_429 PASSED [ 25%]
+tests/test_login_scenarios.py::test_wechat_timeout_returns_502_no_retry PASSED [ 30%]
+tests/test_login_scenarios.py::test_wechat_5xx_returns_502_no_retry PASSED [ 35%]
+tests/test_login_scenarios.py::test_wechat_http_400_with_errcode_40029_still_maps_to_400 PASSED [ 40%]
+tests/test_rate_limit.py::test_31st_request_from_same_ip_returns_429 PASSED [ 45%]
 tests/test_rate_limit.py::test_window_resets_after_ttl PASSED            [ 50%]
 tests/test_rate_limit.py::test_limiter_key_and_ttl_shape PASSED          [ 55%]
-tests/test_secret_leakage.py::test_no_secret_in_response_body_or_logs PASSED [ 61%]
-tests/test_secret_leakage.py::test_redaction_processor_rewrites_even_if_logged PASSED [ 66%]
-tests/test_session_key_security.py::test_session_key_is_ciphertext_with_3day_ttl PASSED [ 72%]
-tests/test_session_key_security.py::test_ciphertext_differs_on_every_write PASSED [ 77%]
-tests/test_upsert_and_events.py::test_upsert_creates_then_updates_same_row PASSED [ 83%]
-tests/test_upsert_and_events.py::test_failure_paths_write_audit_events PASSED [ 88%]
-tests/test_upsert_and_events.py::test_unified_audit_columns_exist PASSED [ 94%]
+tests/test_rate_limit.py::test_client_supplied_forwarded_headers_do_not_rotate_the_bucket PASSED [ 60%]
+tests/test_secret_leakage.py::test_no_secret_in_response_body_or_logs PASSED [ 65%]
+tests/test_secret_leakage.py::test_redaction_processor_rewrites_even_if_logged PASSED [ 70%]
+tests/test_session_key_security.py::test_session_key_is_ciphertext_with_3day_ttl PASSED [ 75%]
+tests/test_session_key_security.py::test_ciphertext_differs_on_every_write PASSED [ 80%]
+tests/test_upsert_and_events.py::test_upsert_creates_then_updates_same_row PASSED [ 85%]
+tests/test_upsert_and_events.py::test_failure_paths_write_audit_events PASSED [ 90%]
+tests/test_upsert_and_events.py::test_unified_audit_columns_exist PASSED [ 95%]
 tests/test_upsert_and_events.py::test_soft_deleted_user_is_revived_not_500 PASSED [100%]
 
-============================= 18 passed in 17.03s =============================
+============================= 20 passed in 14.42s =============================

@@ -1,15 +1,15 @@
 ============================================================
 [PASS] AC1 four login scenarios (200/400/429/502, no-retry asserted)
-       5 passed in 4.08s
+       6 passed in 4.79s
 [PASS] AC2 secret-leakage scan of response body + log stream
-       2 passed in 4.64s
+       2 passed in 3.38s
 [PASS] AC3 31st request per-IP 429 + TTL window reset (real Redis)
-       3 passed in 10.81s
+       4 passed in 12.58s
 [PASS] AC4 Redis ciphertext + round-trip + TTL 3 days (real Redis)
-       2 passed in 5.18s
+       2 passed in 3.83s
 [PASS] SCOPE upsert (org_id,openid) + last_login_at + mini_login_events + unified columns
-       4 passed in 6.27s
+       4 passed in 3.90s
 [PASS] SCOPE JWT claims sub/org_id/site_id/auth_status/typ=mini, 2h
-       2 passed in 1.56s
+       2 passed in 1.83s
 ============================================================
 ALL GATES: PASS

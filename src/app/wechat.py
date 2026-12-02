@@ -55,20 +55,21 @@ class WechatClient:
         except httpx.HTTPError:
             raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream unreachable")
 
-        if resp.status_code >= 500:
-            raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream 5xx")
-
         try:
             payload = resp.json()
         except ValueError:
             # non-JSON upstream answer (gateway error page etc.) -> upstream fault
             raise WechatError(502, "WX_UPSTREAM_ERROR", "WeChat upstream returned a non-JSON response")
+
+        # WeChat signals business errors with errcode in the body; some proxy
+        # setups surface them with non-200 HTTP statuses, so errcode is mapped
+        # first regardless of the HTTP status code.
         errcode = payload.get("errcode", 0)
         if errcode == WX_ERR_INVALID_CODE:
             raise WechatError(400, "WX_CODE_INVALID", "invalid js_code")
         if errcode == WX_ERR_FREQUENCY:
             raise WechatError(429, "WX_RATE_LIMITED", "WeChat frequency limit")
-        if errcode != 0 or "openid" not in payload:
+        if resp.status_code >= 500 or errcode != 0 or "openid" not in payload:
             raise WechatError(502, "WX_UPSTREAM_ERROR", f"unexpected WeChat response errcode={errcode}")
 
         return WechatCodeExchangeResult(
