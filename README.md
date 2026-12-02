@@ -113,9 +113,3 @@ enterprise_role}` (Pydantic `extra="forbid"`) — `session_key` and `openid`
 cannot appear in any response; a structlog processor redacts those keys in
 logs as defense in depth. `session_key` is stored AES-256-GCM encrypted at
 `mini:sk:{mini_user_id}` with a 3-day TTL.
-## Note on `evidence/`
-
-`evidence/` holds locally captured verification outputs (raw pytest output,
-gates output, DB column checks). Everything under it is committed except
-`solution_text.txt` (the working draft of the submission body) and
-`precheck_result_*.json` (platform dry-run responses), which stay local.
