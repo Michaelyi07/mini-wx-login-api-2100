@@ -21,7 +21,7 @@ HOW EACH ACCEPTANCE CRITERION IS MET (criterion → implementation, test ids, re
    tests/test_secret_leakage.py — test_no_secret_in_response_body_or_logs recursively scans the parsed response JSON (keys + values), the decoded JWT claims, and the captured stdout log stream; response model is Pydantic extra="forbid" limited to {token, expires_in, auth_status, enterprise_role}; a structlog processor rewrites log keys session_key/openid/unionid to [REDACTED] as defense in depth (unit-tested in test_redaction_processor_rewrites_even_if_logged). Result line: "2 passed".
 
 3. "The 31st login request from the same IP returns 429 (pytest test case)"
-   tests/test_rate_limit.py — test_31st_request_from_same_ip_returns_429 drives 31 real HTTP requests against a real Redis: 1-30 return 200, request 31 returns 429 RATE_LIMITED; respx call count asserted == 30 (limiter rejects before any upstream call). test_window_resets_after_ttl: real 1-second window, admitted again after TTL elapses. test_limiter_key_and_ttl_shape: raw counter key mini:login:{ip} and TTL asserted. test_client_supplied_forwarded_headers_do_not_rotate_the_bucket: rotating client-supplied X-Forwarded-For headers cannot mint new buckets — the limiter keys on the socket peer address (request.client.host), never on client-supplied headers, so no trust-configuration bypass exists. Result line: "4 passed".
+   tests/test_rate_limit.py — test_31st_request_from_same_ip_returns_429 drives 31 HTTP requests through the app against a real Redis (WeChat stays respx-mocked; the respx obligation targets WeChat only, while AC4's ciphertext/TTL assertions require the real Redis): 1-30 return 200, request 31 returns 429 RATE_LIMITED; respx call count asserted == 30 (limiter rejects before any upstream call). test_window_resets_after_ttl: real 1-second window, admitted again after TTL elapses. test_limiter_key_and_ttl_shape: raw counter key mini:login:{ip} and TTL asserted. test_client_supplied_forwarded_headers_do_not_rotate_the_bucket: rotating client-supplied X-Forwarded-For headers cannot mint new buckets — the limiter keys on the socket peer address (request.client.host), never on client-supplied headers, so no trust-configuration bypass exists. Result line: "4 passed".
 
 4. "Test assertions verify that the session_key stored in Redis is ciphertext and has a TTL of 3 days"
    tests/test_session_key_security.py — test_session_key_is_ciphertext_with_3day_ttl reads the raw Redis value at mini:sk:{mini_user_id}, asserts it differs from the plaintext session_key (AES-256-GCM, random 12-byte nonce), decrypts it back with the application key (round-trip), asserts TTL in [259190, 259200] (3 days = 259200 s). test_ciphertext_differs_on_every_write: two writes of the same plaintext produce different ciphertext blobs. Result line: "2 passed".
@@ -29,7 +29,7 @@ HOW EACH ACCEPTANCE CRITERION IS MET (criterion → implementation, test ids, re
 CORE CODE EXCERPT (full files in the repository):
 
 src/app/wechat.py — single-shot; errcode in the body is mapped first regardless of the upstream HTTP status:
-    resp = httpx.get(WX_JSCODE2SESSION_URL, params=params, timeout=self._timeout_seconds)  # TimeoutException/HTTPError -> WechatError(502, ...)
+    resp = httpx.get(WX_JSCODE2SESSION_URL, params=params, timeout=self._timeout_seconds)  # every httpx timeout (ConnectTimeout/ReadTimeout are TimeoutException subclasses) and HTTPError -> WechatError(502, ...)
     payload = resp.json()  # ValueError -> WechatError(502, ...) (non-JSON gateway page)
     errcode = payload.get("errcode", 0)
     if errcode == WX_ERR_INVALID_CODE:    # 40029
@@ -91,12 +91,7 @@ Per-criterion gates (each gate is a real subprocess pytest run; script verify_ga
     $ echo $?
     0
 
-Test-harness reproducibility (tests/conftest.py): fabricated credentials live in the fixture file (MINI_APPID, MINI_APP_SECRET, MINI_JWT_SECRET, MINI_SESSION_KEY_256 — fictional); DATABASE_URL / REDIS_URL point at the real local services; a session-scoped autouse fixture applies alembic upgrade head once per run, so an empty database yields a green suite; test_unified_audit_columns_exist asserts every unified audit column on both tables.
-
-    @pytest.fixture(scope="session", autouse=True)
-    def _migrated_database(settings):
-        command.upgrade(cfg, "head")   # cfg = alembic.ini + sqlalchemy.url=DATABASE_URL
-        yield
+Test-harness reproducibility (tests/conftest.py): fabricated credentials live in the fixture file (MINI_APPID, MINI_APP_SECRET, MINI_JWT_SECRET, MINI_SESSION_KEY_256 — fictional); DATABASE_URL / REDIS_URL point at the real local services; a session-scoped autouse fixture _migrated_database applies alembic upgrade head once per run, so an empty database yields a green suite; test_unified_audit_columns_exist asserts every unified audit column on both tables.
 
 The client fixture builds the app via the real app factory and flushes Redis before each test; the db_session fixture wipes both business tables between tests (no shared mutable state).
 
