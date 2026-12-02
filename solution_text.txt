@@ -1,4 +1,4 @@
-Public repository, anonymously retrievable: https://github.com/Michaelyi07/mini-wx-login-api-2100 — commit ceb9195 (full SHA ceb9195a0e6e7881671ca2284800d4f96db09f06, HEAD of main, pushed 2026-12-02).
+Public repository, anonymously retrievable: https://github.com/Michaelyi07/mini-wx-login-api-2100 — commit @HEAD7@ (full SHA @HEAD@, HEAD of main).
 
 WHAT IS DELIVERED (each file below is in the repository, verified by anonymous clone):
 
