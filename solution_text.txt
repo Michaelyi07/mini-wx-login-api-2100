@@ -10,7 +10,7 @@ WHAT IS DELIVERED (each file below is in the repository, verified by anonymous c
 - src/app/jwt_utils.py — HS256 token, 2h expiry, claims sub/org_id/site_id/auth_status/typ=mini, key from MINI_JWT_SECRET
 - src/app/models.py, alembic/versions/0001_init_mini_tables.py — both tables carry id (UUID), org_id, site_id, created_at, created_by, updated_at, deleted_at; Alembic, no create_all
 - tests/ — 20 pytest tests; WeChat mocked with respx; PostgreSQL 16 and Redis are real services
-- README.md (run/test instructions, environment variable table, IAM integration point), VERIFICATION.md (verification record, reproduced below), docs/openapi_snippet.json (exported from app.openapi()), verify_gates.py (one subprocess pytest run per criterion, exit 0 = all pass), requirements.txt (pinned dependency versions)
+- README.md (run/test instructions, environment variable table, IAM integration point), VERIFICATION.md (verification record, reproduced below), docs/openapi_snippet.json (from app.openapi()), verify_gates.py (one subprocess pytest run per criterion, exit 0 = all pass), requirements.txt (pinned dependency versions)
 
 HOW EACH ACCEPTANCE CRITERION IS MET (criterion → implementation, test ids, real output):
 
