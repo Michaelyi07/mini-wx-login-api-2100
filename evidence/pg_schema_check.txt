@@ -1,0 +1,20 @@
+                                    Table "public.mini_users"
+     Column      |           Type           | Collation | Nullable |           Default           
+-----------------+--------------------------+-----------+----------+-----------------------------
+ id              | uuid                     |           | not null | 
+ org_id          | uuid                     |           | not null | 
+ site_id         | uuid                     |           | not null | 
+ openid          | character varying(64)    |           | not null | 
+ unionid         | character varying(64)    |           |          | 
+ auth_status     | character varying(32)    |           | not null | 'active'::character varying
+ enterprise_role | character varying(64)    |           | not null | 'member'::character varying
+ last_login_at   | timestamp with time zone |           |          | 
+ created_at      | timestamp with time zone |           | not null | 
+ created_by      | character varying(64)    |           | not null | 'system'::character varying
+ updated_at      | timestamp with time zone |           | not null | 
+ deleted_at      | timestamp with time zone |           |          | 
+Indexes:
+    "mini_users_pkey" PRIMARY KEY, btree (id)
+    "uq_mini_users_org_openid" UNIQUE, btree (org_id, openid)
+Referenced by:
+    TABLE "mini_login_events" CONSTRAINT "mini_login_events_mini_user_id_fkey" FOREIGN KEY (mini_user_id) REFERENCES mini_users(id)

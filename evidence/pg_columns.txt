@@ -1,0 +1,31 @@
+   column_name   
+-----------------
+ id
+ org_id
+ site_id
+ openid
+ unionid
+ auth_status
+ enterprise_role
+ last_login_at
+ created_at
+ created_by
+ updated_at
+ deleted_at
+(12 rows)
+
+ column_name  
+--------------
+ id
+ org_id
+ site_id
+ mini_user_id
+ outcome
+ client_ip
+ detail
+ created_at
+ created_by
+ updated_at
+ deleted_at
+(11 rows)
+
